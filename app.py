@@ -113,42 +113,88 @@ for name, cfg in scenarios.items():
 
 df_results = pd.DataFrame(results)
 
-base_row = df_results.loc[0]
-nzira_row = df_results.loc[3]
+base_row = results.__getitem__(0)
+nzira_row = results.__getitem__(3)
 
 col1, col2, col3, col4 = st.columns(4)
 col1.metric(
     "Nzira Corridor Speed",
-    f"{nzira_row['Avg Speed (km/h)']} km/h",
-    f"+{round(nzira_row['Avg Speed (km/h)'] - base_row['Avg Speed (km/h)'], 1)} km/h vs Baseline"
+    f"{nzira_row.get('Avg Speed (km/h)')} km/h",
+    f"+{round(nzira_row.get('Avg Speed (km/h)') - base_row.get('Avg Speed (km/h)'), 1)} km/h vs Baseline"
 )
 col2.metric(
     "Travel Time Index (TTI)",
-    f"{nzira_row['TTI']}",
-    f"{round(nzira_row['TTI'] - base_row['TTI'], 2)} vs Baseline",
+    f"{nzira_row.get('TTI')}",
+    f"{round(nzira_row.get('TTI') - base_row.get('TTI'), 2)} vs Baseline",
     delta_color="inverse"
 )
 col3.metric(
     "Dynamic Car Charge (c_s,t)",
-    f"${nzira_row['Private Car Charge ($)']:.2f}",
-    f"Credit Pool: ${nzira_row['Transit/Active Credit ($)']:.2f}/trip"
+    f"${nzira_row.get('Private Car Charge ($)'):.2f}",
+    f"Credit Pool: ${nzira_row.get('Transit/Active Credit ($)'):.2f}/trip"
 )
 col4.metric(
     "Roadside PM2.5 Index",
-    f"{nzira_row['PM2.5 Exposure Index']}",
-    f"{round(nzira_row['PM2.5 Exposure Index'] - base_row['PM2.5 Exposure Index'], 1)} vs Baseline",
+    f"{nzira_row.get('PM2.5 Exposure Index')}",
+    f"{round(nzira_row.get('PM2.5 Exposure Index') - base_row.get('PM2.5 Exposure Index'), 1)} vs Baseline",
     delta_color="inverse"
 )
 
 st.divider()
 
-tab1, tab2, tab3 = st.tabs((
+tab1, tab2, tab3, tab4 = st.tabs((
+    "📱 Driver & Commuter Phone View",
     "📊 5-Scenario Comparison",
     "🧮 Transparent Charge Breakdown",
     "⚖️ Equity & Income Impact"
 ))
 
 with tab1:
+    st.subheader("Live Smartphone App Preview (What Everyday Users See)")
+    st.caption("Instead of complex traffic formulas, the Nzira phone app translates corridor math into simple traffic-light alerts, offline-ready receipts, and instant EcoCash/USSD credits.")
+    
+    user_role = st.radio(
+        "Select Phone User Mode:",
+        ("🚗 Private Car Driver (Seke Road)", "🚌 Kombi / Bus Commuter & Walker"),
+        horizontal=True
+    )
+    
+    charge_val = nzira_row.get("Private Car Charge ($)")
+    credit_val = nzira_row.get("Transit/Active Credit ($)")
+    delay_val = nzira_row.get("Delay Component ($)")
+    health_val = nzira_row.get("Health Component ($)")
+    emiss_val = nzira_row.get("Emissions Component ($)")
+    
+    if user_role.startswith("🚗"):
+        offline_mode = st.toggle("Simulate No Mobile Data (Offline Mode)", value=True)
+        
+        if charge_val >= 0.50:
+            st.error(f"🔴 **PEAK RUSH HOUR ACTIVE ({time_of_day:02d}:00) — Current Rate: ${charge_val:.2f}**\n\nHeavy congestion & high exhaust near Mbudzi. Consider traveling 30 mins later or taking a credited kombi/bus.")
+        elif charge_val >= 0.30:
+            st.warning(f"🟡 **MODERATE TRAFFIC ({time_of_day:02d}:00) — Current Rate: ${charge_val:.2f}**\n\nTraffic building along Seke Road inbound.")
+        else:
+            st.success(f"🟢 **OFF-PEAK CLEAR ROAD ({time_of_day:02d}:00) — Low Rate: ${charge_val:.2f}**\n\nSeke Road is flowing smoothly. Lowest dynamic tariff active.")
+        
+        if offline_mode:
+            st.info("📡 **Offline Mode Active:** Virtual Gantry 2 crossed. Trip fee calculated locally on phone with Anonymous ID `#ZW3829` and queued for sync.")
+        else:
+            st.success("📶 **Online Synced:** Virtual Gantry 2 receipt verified via GNSS (DOP 1.8) & synced with Anonymous ID `#ZW3829`.")
+        
+        st.markdown("#### 🧾 Plain-English Trip Receipt")
+        r1, r2, r3 = st.columns(3)
+        r1.metric("Traffic Delay Fee", f"${delay_val:.2f}")
+        r2.metric("Air Quality (Fumes) Fee", f"${health_val:.2f}")
+        r3.metric("Emissions Fee", f"${emiss_val:.2f}")
+        
+        st.success(f"💡 **Community Impact:** **${credit_val:.2f}** of your **${charge_val:.2f}** trip fee directly funded EcoCash travel credits for kombi and bus commuters on Seke Road today.")
+    else:
+        st.success(f"🎉 **You Earned +${credit_val * 0.5:.2f} in Mobility Credits on This Trip!**")
+        c_col1, c_col2 = st.columns(2)
+        c_col1.metric("Weekly Credit Wallet", f"${credit_val * 5:.2f}", "+10 Trips Verified")
+        c_col2.metric("Today's Fare Discount", f"-${credit_val * 0.5:.2f}", "Funded by Peak Car Fees")
+        st.info("📲 **No Smartphone or Data?** Commuters with basic phones can dial **`*151*88#`** (USSD) at any time to claim credits directly to EcoCash, OneMoney, or InnBucks.")
+
+with tab2:
     st.subheader(f"Scenario Performance at {time_of_day:02d}:00")
     st.dataframe(df_results.iloc[:, :7], use_container_width=True, hide_index=True)
     
@@ -168,38 +214,8 @@ with tab1:
         fig_pm.update_layout(showlegend=False)
         st.plotly_chart(fig_pm, use_container_width=True)
 
-with tab2:
+with tab3:
     st.subheader("Social-Cost Formula Decomposition: $c_{s,t} = \\lambda_T \\Delta T_{s,t} \\text{VOT} + \\lambda_H \\Delta H_{s,t} + \\lambda_E \\Delta E_{s,t}$")
     fig_stack = go.Figure(data=(
         go.Bar(name="Delay Cost (λ_T·ΔT·VOT)", x=df_results["Scenario"], y=df_results["Delay Component ($)"]),
         go.Bar(name="Health Exposure (λ_H·ΔH)", x=df_results["Scenario"], y=df_results["Health Component ($)"]),
-        go.Bar(name="Emissions Cost (λ_E·ΔE)", x=df_results["Scenario"], y=df_results["Emissions Component ($)"])
-    ))
-    fig_stack.update_layout(barmode="stack", title="Itemized Trip Charge Components (USD)", yaxis_title="USD per Trip")
-    st.plotly_chart(fig_stack, use_container_width=True)
-
-with tab3:
-    st.subheader("Distributional Equity Across Commuter Groups (40 Monthly Trips)")
-    monthly_charge = nzira_row["Private Car Charge ($)"] * 40
-    monthly_credit = nzira_row["Transit/Active Credit ($)"] * 40
-    
-    equity_data = pd.DataFrame({
-        "Commuter Group": (
-            "Low-Income (Bus / Kombi User)",
-            "Low-Income (Walking / Cycling)",
-            "Middle-Income (Car Commuter)",
-            "High-Income (Single-Occupant Car)"
-        ),
-        "Est. Monthly Income ($)": (250, 200, 750, 1800),
-        "Net Monthly Impact ($)": (
-            round(-monthly_credit * 0.5, 2),
-            round(-monthly_credit * 0.4, 2),
-            round(monthly_charge, 2),
-            round(monthly_charge, 2)
-        )
-    })
-    equity_data["% of Monthly Income"] = round(
-        (equity_data["Net Monthly Impact ($)"] / equity_data["Est. Monthly Income ($)"]) * 100, 2
-    )
-    st.dataframe(equity_data, use_container_width=True, hide_index=True)
-    st.caption("Negative values represent net financial gains from Nzira mobility credits funded by peak private-car congestion charges.")
